@@ -1,0 +1,20 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "teleport"
+version = "0.1.0"
+description = "Smart project teleportation — fuzzy TUI to jump between dev directories"
+requires-python = ">=3.9"
+dependencies = [
+    "textual>=0.47.0",
+    "tomli>=2.0; python_version < '3.11'",
+    "tomli-w>=1.0",
+]
+
+[project.scripts]
+teleport = "teleport.__main__:main"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/teleport"]
