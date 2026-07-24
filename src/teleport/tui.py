@@ -142,9 +142,6 @@ class TeleportApp(App[str | None]):
         lv.clear()
         for p in projects:
             lv.append(ProjectItem(p))
-        # Always pre-highlight the first result so Enter works immediately
-        if projects:
-            lv.index = 0
         self.query_one("#status", Static).update(
             f"{len(projects)} project{'s' if len(projects) != 1 else ''}"
         )
@@ -182,8 +179,9 @@ class TeleportApp(App[str | None]):
 
     def _do_select(self) -> None:
         lv = self.query_one(ListView)
-        idx = lv.index
-        if idx is not None and 0 <= idx < len(self._filtered):
+        # Default to first item if nothing has been explicitly navigated to
+        idx = lv.index if lv.index is not None else 0
+        if 0 <= idx < len(self._filtered):
             chosen = self._filtered[idx]
             self._on_select(chosen.path)
             self.exit(chosen.path)

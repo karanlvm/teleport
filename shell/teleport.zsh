@@ -1,15 +1,16 @@
 # teleport — smart project jump (zsh integration)
 # Source this file or add its contents to ~/.zshrc
 
-# Shell function: uses a temp file so the TUI gets a real TTY on stdout.
-# Command substitution $() pipes stdout, which breaks terminal rendering.
+_TELEPORT_RESULT="$HOME/.local/share/teleport/.result"
+
 function teleport() {
-    local _tp_tmp _tp_result _tp_exit
-    _tp_tmp=$(mktemp /tmp/teleport.XXXXXX 2>/dev/null) || _tp_tmp="/tmp/teleport.$$"
-    TELEPORT_OUTPUT="$_tp_tmp" command teleport "$@"
-    _tp_exit=$?
-    _tp_result=$(<"$_tp_tmp" 2>/dev/null)
-    rm -f "$_tp_tmp"
+    # Run directly (not in $()) so Textual gets a real TTY.
+    # The selected path is written to a fixed file; we read it after exit.
+    command teleport "$@"
+    local _tp_exit=$?
+    local _tp_result
+    _tp_result=$(cat "$_TELEPORT_RESULT" 2>/dev/null)
+    command rm -f "$_TELEPORT_RESULT"
     if [[ $_tp_exit -eq 0 && -n "$_tp_result" ]]; then
         cd "$_tp_result" || return 1
         echo "  $_tp_result"
