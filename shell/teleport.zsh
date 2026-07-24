@@ -1,10 +1,12 @@
 # teleport — smart project jump (zsh integration)
 # Source this file or add its contents to ~/.zshrc
 #
-# Usage:
-#   source ~/.zshrc  (after adding: source /path/to/teleport.zsh)
-#   OR: teleport install-shell  (prints the snippet for you)
+# Two behaviors:
+#   1. `teleport` command — opens the fuzzy TUI and cd's you to the selection
+#   2. chpwd hook — silently records every directory you cd into, so teleport
+#      learns which subdirs inside large repos you actually live in
 
+# Shell function: captures the path teleport prints and cd's there
 function teleport() {
     local _tp_result
     _tp_result=$(command teleport "$@" 2>/dev/null)
@@ -14,3 +16,10 @@ function teleport() {
         echo "  $_tp_result"
     fi
 }
+
+# Background hook: records every cd so frecency learns your real working dirs
+function _teleport_track_dir() {
+    command teleport record "$PWD" &>/dev/null &!
+}
+autoload -Uz add-zsh-hook
+add-zsh-hook chpwd _teleport_track_dir

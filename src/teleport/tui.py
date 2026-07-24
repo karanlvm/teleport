@@ -62,8 +62,14 @@ class _DisplayRow:
 
 
 def _build_row_markup(p: ScoredProject, selected: bool) -> str:
-    pin_icon = "★ " if p.pinned else "  "
-    name = p.name.ljust(24)
+    if p.is_subdir:
+        prefix = "[dim]↳[/dim] "
+        display_name = (p.rel_path or p.name)[:23].ljust(24)
+        parent_col = f"[dim]{p.project_root_name or ''}[/dim]".ljust(26)
+    else:
+        prefix = "★ " if p.pinned else "  "
+        display_name = p.name.ljust(24)
+        parent_col = p.parent.ljust(26)
 
     if p.git and p.git.branch:
         branch_color = "yellow" if p.git.is_dirty else "green"
@@ -75,10 +81,8 @@ def _build_row_markup(p: ScoredProject, selected: bool) -> str:
         dirty_flag = "  "
         age = ""
 
-    parent = p.parent.ljust(26)
     age_str = age.ljust(8)
-
-    return f"{pin_icon}[bold]{name}[/bold]  {parent}  {branch}{dirty_flag}  [dim]{age_str}[/dim]"
+    return f"{prefix}[bold]{display_name}[/bold]  {parent_col}  {branch}{dirty_flag}  [dim]{age_str}[/dim]"
 
 
 class ProjectItem(ListItem):

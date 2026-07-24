@@ -31,15 +31,19 @@ def _ensure_projects(cfg, force: bool = False) -> list:
 
 def _interactive(cfg, force_rescan: bool = False) -> None:
     from . import database as db
-    from .scorer import score_projects
+    from .git import get_user_email
+    from .scorer import build_candidates
     from .tui import run_tui
+
+    author_email = get_user_email()
 
     while True:
         rows = _ensure_projects(cfg, force=force_rescan)
         force_rescan = False
 
         visits = db.get_visits_by_path()
-        scored = score_projects(rows, visits, cfg)
+        all_visited = db.get_all_visited_paths()
+        scored = build_candidates(rows, visits, all_visited, cfg, author_email=author_email)
 
         selected_path: list[str] = []
 
@@ -143,7 +147,13 @@ function teleport() {
         cd "$_tp_result" || return 1
         echo "  $_tp_result"
     fi
-}"""
+}
+# Background hook: records every cd so teleport learns your real working dirs
+function _teleport_track_dir() {
+    command teleport record "$PWD" &>/dev/null &!
+}
+autoload -Uz add-zsh-hook
+add-zsh-hook chpwd _teleport_track_dir"""
 
 _BASH_SNIPPET = """\
 # teleport — smart project jump
@@ -155,7 +165,20 @@ function teleport() {
         cd "$_tp_result" || return 1
         echo "  $_tp_result"
     fi
-}"""
+}
+_TELEPORT_LAST_DIR=""
+function _teleport_track_dir() {
+    if [[ "$PWD" != "$_TELEPORT_LAST_DIR" ]]; then
+        _TELEPORT_LAST_DIR="$PWD"
+        command teleport record "$PWD" &>/dev/null &
+        disown $! 2>/dev/null
+    fi
+}
+if [[ -z "$PROMPT_COMMAND" ]]; then
+    PROMPT_COMMAND="_teleport_track_dir"
+else
+    PROMPT_COMMAND="_teleport_track_dir; $PROMPT_COMMAND"
+fi"""
 
 
 if __name__ == "__main__":

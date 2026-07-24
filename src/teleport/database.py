@@ -80,6 +80,13 @@ def last_scan_time() -> float:
     return row[0] or 0.0
 
 
+def get_all_visited_paths() -> list[str]:
+    """Return every unique path ever recorded via chpwd hook or teleport jump."""
+    with _conn() as con:
+        rows = con.execute("SELECT DISTINCT path FROM visits").fetchall()
+    return [r[0] for r in rows]
+
+
 def pin(path: str) -> None:
     with _conn() as con:
         con.execute("UPDATE projects SET pinned = 1 WHERE path = ?", (path,))

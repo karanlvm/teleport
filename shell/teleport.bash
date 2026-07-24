@@ -1,9 +1,5 @@
 # teleport — smart project jump (bash integration)
 # Source this file or add its contents to ~/.bashrc
-#
-# Usage:
-#   source ~/.bashrc  (after adding: source /path/to/teleport.bash)
-#   OR: teleport install-shell  (prints the snippet for you)
 
 function teleport() {
     local _tp_result
@@ -14,3 +10,18 @@ function teleport() {
         echo "  $_tp_result"
     fi
 }
+
+# Background hook: records every directory change via PROMPT_COMMAND
+_TELEPORT_LAST_DIR=""
+function _teleport_track_dir() {
+    if [[ "$PWD" != "$_TELEPORT_LAST_DIR" ]]; then
+        _TELEPORT_LAST_DIR="$PWD"
+        command teleport record "$PWD" &>/dev/null &
+        disown $! 2>/dev/null
+    fi
+}
+if [[ -z "$PROMPT_COMMAND" ]]; then
+    PROMPT_COMMAND="_teleport_track_dir"
+else
+    PROMPT_COMMAND="_teleport_track_dir; $PROMPT_COMMAND"
+fi
