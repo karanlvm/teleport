@@ -1,14 +1,13 @@
 from __future__ import annotations
 
 import time
-from dataclasses import dataclass
 from pathlib import Path
 from typing import Callable
 
+from textual import events
 from textual.app import App, ComposeResult
 from textual.binding import Binding
-from textual.containers import Vertical
-from textual.widgets import Footer, Header, Input, Label, ListItem, ListView, Static
+from textual.widgets import Footer, Header, Input, ListItem, ListView, Static
 
 from .scorer import ScoredProject
 
@@ -24,10 +23,6 @@ def _age_label(hours: float | None) -> str:
 
 
 def _fuzzy_score(query: str, text: str) -> int:
-    """
-    Returns a score > 0 if query is a subsequence of text, else 0.
-    Higher score = better match (consecutive run bonus, prefix bonus).
-    """
     q = query.lower()
     t = text.lower()
     if not q:
@@ -38,10 +33,10 @@ def _fuzzy_score(query: str, text: str) -> int:
     bonus = 0
     first_match_at: int | None = None
 
-    for ti, ch in enumerate(t):
+    for ch in t:
         if qi < len(q) and ch == q[qi]:
             if first_match_at is None:
-                first_match_at = ti
+                first_match_at = len(t) - len(t.lstrip())
             consecutive += 1
             bonus += consecutive
             qi += 1
@@ -55,13 +50,7 @@ def _fuzzy_score(query: str, text: str) -> int:
     return 1 + bonus + prefix_bonus
 
 
-@dataclass
-class _DisplayRow:
-    project: ScoredProject
-    match_score: int
-
-
-def _build_row_markup(p: ScoredProject, selected: bool) -> str:
+def _build_row_markup(p: ScoredProject) -> str:
     if p.is_subdir:
         prefix = "[dim]↳[/dim] "
         display_name = (p.rel_path or p.name)[:23].ljust(24)
@@ -91,10 +80,10 @@ class ProjectItem(ListItem):
         self.project = project
 
     def compose(self) -> ComposeResult:
-        yield Static(_build_row_markup(self.project, False), markup=True)
+        yield Static(_build_row_markup(self.project), markup=True)
 
     def refresh_markup(self) -> None:
-        self.query_one(Static).update(_build_row_markup(self.project, False))
+        self.query_one(Static).update(_build_row_markup(self.project))
 
 
 class TeleportApp(App[str | None]):
@@ -117,16 +106,12 @@ class TeleportApp(App[str | None]):
         color: $text-muted;
     }
     ListView > ListItem.--highlight {
-        background: $accent 30%;
-    }
-    ListView:focus > ListItem.--highlight {
         background: $accent 50%;
     }
     """
 
     BINDINGS = [
         Binding("escape", "quit_clean", "Quit", show=True),
-        Binding("enter", "select", "Go", show=True),
         Binding("ctrl+r", "rescan", "Rescan", show=True),
         Binding("ctrl+p", "pin_toggle", "Pin/Unpin", show=True),
         Binding("ctrl+c", "quit_clean", "Quit", show=False),
@@ -148,7 +133,7 @@ class TeleportApp(App[str | None]):
 
     def on_mount(self) -> None:
         self.title = "teleport"
-        self.sub_title = "ESC to quit  |  Enter to go  |  Ctrl+P pin"
+        self.sub_title = "↑↓ navigate  |  Enter go  |  ESC quit  |  Ctrl+P pin"
         self._populate(self._filtered)
         self.query_one(Input).focus()
 
@@ -157,8 +142,26 @@ class TeleportApp(App[str | None]):
         lv.clear()
         for p in projects:
             lv.append(ProjectItem(p))
-        status = self.query_one("#status", Static)
-        status.update(f"{len(projects)} project{'s' if len(projects) != 1 else ''}")
+        # Always pre-highlight the first result so Enter works immediately
+        if projects:
+            lv.index = 0
+        self.query_one("#status", Static).update(
+            f"{len(projects)} project{'s' if len(projects) != 1 else ''}"
+        )
+
+    def on_key(self, event: events.Key) -> None:
+        """Route ↑↓ to the list while keeping the search input focused."""
+        lv = self.query_one(ListView)
+        if event.key == "down":
+            lv.action_cursor_down()
+            event.stop()
+        elif event.key == "up":
+            lv.action_cursor_up()
+            event.stop()
+
+    def on_input_submitted(self, event: Input.Submitted) -> None:
+        """Enter inside the search box selects the highlighted item."""
+        self._do_select()
 
     def on_input_changed(self, event: Input.Changed) -> None:
         query = event.value.strip()
@@ -177,7 +180,7 @@ class TeleportApp(App[str | None]):
         self._filtered = [x[2] for x in scored]
         self._populate(self._filtered)
 
-    def action_select(self) -> None:
+    def _do_select(self) -> None:
         lv = self.query_one(ListView)
         idx = lv.index
         if idx is not None and 0 <= idx < len(self._filtered):
@@ -214,7 +217,7 @@ class TeleportApp(App[str | None]):
 
 
 def run_tui(projects: list[ScoredProject], on_select: Callable[[str], None]) -> bool:
-    """Launch the TUI. Returns True if user wants a rescan."""
+    """Launch the TUI. Returns True if the user requested a rescan."""
     app = TeleportApp(projects, on_select)
     app.run()
     return getattr(app, "_rescan_requested", False)

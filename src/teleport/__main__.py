@@ -59,8 +59,18 @@ def _interactive(cfg, force_rescan: bool = False) -> None:
         if selected_path:
             path = selected_path[0]
             db.record_visit(path)
-            # Print to stdout so the shell function can cd there
-            print(path)
+            # Write to temp file (set by shell function) so the TUI gets a real
+            # TTY on stdout. Fall back to print for direct / scripted use.
+            import os
+            output_file = os.environ.get("TELEPORT_OUTPUT")
+            if output_file:
+                try:
+                    with open(output_file, "w") as f:
+                        f.write(path)
+                except OSError:
+                    print(path)
+            else:
+                print(path)
             sys.exit(0)
         else:
             sys.exit(1)
@@ -140,15 +150,17 @@ def _print_shell_snippet() -> None:
 _ZSH_SNIPPET = """\
 # teleport — smart project jump
 function teleport() {
-    local _tp_result
-    _tp_result=$(command teleport "$@" 2>/dev/null)
-    local _tp_exit=$?
+    local _tp_tmp _tp_result _tp_exit
+    _tp_tmp=$(mktemp /tmp/teleport.XXXXXX 2>/dev/null) || _tp_tmp="/tmp/teleport.$$"
+    TELEPORT_OUTPUT="$_tp_tmp" command teleport "$@"
+    _tp_exit=$?
+    _tp_result=$(<"$_tp_tmp" 2>/dev/null)
+    rm -f "$_tp_tmp"
     if [[ $_tp_exit -eq 0 && -n "$_tp_result" ]]; then
         cd "$_tp_result" || return 1
         echo "  $_tp_result"
     fi
 }
-# Background hook: records every cd so teleport learns your real working dirs
 function _teleport_track_dir() {
     command teleport record "$PWD" &>/dev/null &!
 }
@@ -158,9 +170,12 @@ add-zsh-hook chpwd _teleport_track_dir"""
 _BASH_SNIPPET = """\
 # teleport — smart project jump
 function teleport() {
-    local _tp_result
-    _tp_result=$(command teleport "$@" 2>/dev/null)
-    local _tp_exit=$?
+    local _tp_tmp _tp_result _tp_exit
+    _tp_tmp=$(mktemp /tmp/teleport.XXXXXX 2>/dev/null) || _tp_tmp="/tmp/teleport.$$"
+    TELEPORT_OUTPUT="$_tp_tmp" command teleport "$@"
+    _tp_exit=$?
+    _tp_result=$(cat "$_tp_tmp" 2>/dev/null)
+    rm -f "$_tp_tmp"
     if [[ $_tp_exit -eq 0 && -n "$_tp_result" ]]; then
         cd "$_tp_result" || return 1
         echo "  $_tp_result"
